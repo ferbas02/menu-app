@@ -41,6 +41,13 @@ def get_menus(req: func.HttpRequest) -> func.HttpResponse:
 
 @app.route(route="pedidos", methods=["GET", "POST", "DELETE"])
 def pedidos(req: func.HttpRequest) -> func.HttpResponse:
+    try:
+        return _pedidos(req)
+    except Exception as e:  # muestra la causa real en vez de un 500 vacío
+        return reply({"error": f"{type(e).__name__}: {e}"}, 500)
+
+
+def _pedidos(req: func.HttpRequest) -> func.HttpResponse:
     t = table()
 
     if req.method == "GET":
