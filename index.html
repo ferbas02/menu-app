@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menú – Escoge tu plato</title>
+<style>
+  :root { --red:#7a0f1d; --red2:#a31428; --cream:#fbf6ef; --ink:#2b2023; --muted:#7b6a6e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--cream); color:var(--ink); }
+  header { background:linear-gradient(160deg,#4a0911,var(--red2)); color:#fff; text-align:center; padding:28px 16px; }
+  header h1 { margin:0; font-size:1.7rem; letter-spacing:.5px; }
+  header p { margin:6px 0 0; opacity:.85; }
+  main { max-width:760px; margin:0 auto; padding:18px 14px 60px; }
+  h2 { color:var(--red); margin:26px 0 10px; font-size:1.2rem; }
+  label.field { display:block; font-weight:600; margin-bottom:6px; }
+  input[type=text] { width:100%; padding:12px; font-size:1rem; border:1px solid #d9ccc3; border-radius:10px; background:#fff; }
+  .menus { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+  .card { background:#fff; border:2px solid #e8ddd3; border-radius:14px; overflow:hidden; cursor:pointer; transition:.15s; }
+  .card:hover { border-color:#c9a9a0; }
+  .card.sel { border-color:var(--red2); box-shadow:0 0 0 3px rgba(163,20,40,.15); }
+  .card img { width:100%; height:150px; object-fit:cover; display:block; }
+  .card .body { padding:10px 12px 12px; }
+  .card .t { display:flex; justify-content:space-between; align-items:baseline; font-weight:700; }
+  .card .t span { color:var(--red2); }
+  .card ul { margin:6px 0 0; padding-left:18px; color:var(--muted); font-size:.9rem; }
+  .opts { margin-top:10px; }
+  .opt { display:flex; align-items:center; gap:8px; background:#fff; border:1px solid #d9ccc3; border-radius:10px; padding:11px 12px; margin-bottom:8px; cursor:pointer; }
+  .opt input { accent-color:var(--red2); }
+  button.main { width:100%; margin-top:16px; padding:14px; font-size:1.05rem; font-weight:700; color:#fff; background:var(--red2); border:0; border-radius:12px; cursor:pointer; }
+  button.main:disabled { opacity:.5; cursor:default; }
+  #msg { margin-top:10px; font-weight:600; min-height:1.2em; }
+  .ok { color:#1f7a3a; } .err { color:#b3261e; }
+  table { width:100%; border-collapse:collapse; background:#fff; border-radius:12px; overflow:hidden; font-size:.95rem; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid #eee3da; }
+  th { background:#f3e9df; }
+  td.r, th.r { text-align:right; }
+  .del { background:none; border:0; color:#b3261e; cursor:pointer; font-size:.85rem; }
+  .tot { font-weight:700; background:#f3e9df; }
+  .muted { color:var(--muted); font-size:.9rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍽️ Escoge tu menú</h1>
+  <p>Pon tu nombre, elige menú y opción. Si te equivocas, vuelve a enviar con el mismo nombre.</p>
+</header>
+<main>
+  <form id="form" autocomplete="off">
+    <label class="field" for="nombre">Tu nombre</label>
+    <input type="text" id="nombre" maxlength="60" placeholder="Ej: Juan Pérez" required>
+
+    <h2>1. Menú</h2>
+    <div class="menus" id="menus"></div>
+
+    <div id="optsWrap" hidden>
+      <h2>2. Proteína</h2>
+      <div class="opts" id="opts"></div>
+    </div>
+
+    <button class="main" id="send" disabled>Enviar mi pedido</button>
+    <div id="msg"></div>
+  </form>
+
+  <h2>Pedidos registrados</h2>
+  <div id="lista" class="muted">Cargando…</div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let MENUS = [], sel = null, opcion = null;
+const money = n => '$' + n.toFixed(2);
+
+function validate() { $('send').disabled = !($('nombre').value.trim() && sel && opcion); }
+
+function renderMenus() {
+  $('menus').innerHTML = MENUS.map(m => `
+    <div class="card" data-id="${m.id}">
+      <img src="images/menu${m.id}.jpg" alt="Menú ${m.id}" loading="lazy">
+      <div class="body">
+        <div class="t">Menú ${m.id} <span>${money(m.precio)}</span></div>
+        <ul><li>Salsa ${m.salsa}</li><li>${m.arroz}</li><li>${m.acompanante}</li><li>${m.opciones.join(' / ')}</li></ul>
+      </div>
+    </div>`).join('');
+  document.querySelectorAll('.card').forEach(c => c.onclick = () => pick(+c.dataset.id));
+}
+
+function pick(id) {
+  sel = id; opcion = null;
+  document.querySelectorAll('.card').forEach(c => c.classList.toggle('sel', +c.dataset.id === id));
+  const m = MENUS.find(x => x.id === id);
+  $('opts').innerHTML = m.opciones.map(o =>
+    `<label class="opt"><input type="radio" name="op" value="${o}"> ${o}</label>`).join('');
+  document.querySelectorAll('input[name=op]').forEach(r => r.onchange = () => { opcion = r.value; validate(); });
+  $('optsWrap').hidden = false; validate();
+}
+
+async function loadList() {
+  const r = await fetch('/api/pedidos'); const data = await r.json();
+  if (!data.length) { $('lista').textContent = 'Aún no hay pedidos.'; return; }
+  const precio = id => MENUS.find(m => m.id === id)?.precio || 0;
+  const total = data.reduce((s, p) => s + precio(p.menu), 0);
+  const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const resumen = MENUS.map(m => {
+    const n = data.filter(p => p.menu === m.id).length;
+    return n ? `<tr><td>Menú ${m.id}</td><td class="r">${n}</td><td class="r">${money(n * m.precio)}</td></tr>` : '';
+  }).join('');
+  $('lista').className = '';
+  $('lista').innerHTML = `
+    <table>
+      <tr><th>Nombre</th><th>Menú</th><th>Proteína</th><th></th></tr>
+      ${data.map(p => `<tr><td>${esc(p.nombre)}</td><td>${p.menu}</td><td>${esc(p.opcion)}</td>
+        <td class="r"><button class="del" data-n="${esc(p.nombre)}">Quitar</button></td></tr>`).join('')}
+    </table>
+    <h2>Resumen</h2>
+    <table>
+      <tr><th>Menú</th><th class="r">Cant.</th><th class="r">Subtotal</th></tr>
+      ${resumen}
+      <tr class="tot"><td>Total</td><td class="r">${data.length}</td><td class="r">${money(total)}</td></tr>
+    </table>`;
+  document.querySelectorAll('.del').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Quitar el pedido de ' + b.dataset.n + '?')) return;
+    await fetch('/api/pedidos?nombre=' + encodeURIComponent(b.dataset.n), { method: 'DELETE' });
+    loadList();
+  });
+}
+
+$('nombre').oninput = validate;
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  $('send').disabled = true; $('msg').className = ''; $('msg').textContent = 'Enviando…';
+  try {
+    const r = await fetch('/api/pedidos', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nombre: $('nombre').value.trim(), menu: sel, opcion }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Error');
+    $('msg').className = 'ok'; $('msg').textContent = '¡Listo! Tu pedido quedó registrado.';
+    loadList();
+  } catch (err) { $('msg').className = 'err'; $('msg').textContent = err.message; }
+  validate();
+};
+
+(async () => {
+  MENUS = await (await fetch('/api/menus')).json();
+  renderMenus(); loadList();
+})();
+</script>
+</body>
+</html>
